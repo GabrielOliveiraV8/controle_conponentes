@@ -449,7 +449,7 @@ function vAparelhos(){
    <td><b>${esc(nomeAp(a))}</b><br><span class="mut">comprado ${fdata(a.dataCompra)}${a.origem?' de '+esc(a.origem):''} por ${brl(a.precoCompra)}${a.defeito?'<br>'+esc(a.defeito):''}</span></td>
    <td>${esc(a.reparo||'—')}${a.detalheReparo?`<br><span class="mut">${esc(a.detalheReparo)}</span>`:''}</td>
    <td><span class="tag">${esc(a.status)}</span>${a.clienteFinal?`<br><span class="mut">${esc(a.clienteFinal)}</span>`:''}</td>
-   <td>${brl(custoAp(a))}</td><td>${a.precoVenda?brl(a.precoVenda):'—'}</td>
+   <td>${brl(custoAp(a))}</td><td>${a.precoVenda?brl(a.precoVenda):'—'}${a.parcelas>1?`<br><span class="mut">${a.parcelas}x de ${brl(a.precoVenda/a.parcelas)} · pagas ${a.parcelasPagas||0}/${a.parcelas}</span>`:''}</td>
    <td class="${lucroAp(a)>=0?'grn':'red'}"><b>${a.precoVenda?brl(lucroAp(a)):'—'}</b></td>
    <td><button class="btn sec sm" onclick="formAparelho('${a.id}')">Abrir</button></td></tr>`).join('')}</table>`
   :'<div class="empty">Nenhum aparelho ainda. Cadastre o primeiro ar condenado que comprar.</div>'}
@@ -491,6 +491,9 @@ function formAparelho(id){
   <div><label>Data instalação/venda</label><input type="date" id="ap_dataVenda" value="${a.dataVenda||''}"></div>
   <div><label>Preço venda/instalação (R$)</label><input type="number" step="0.01" id="ap_venda" value="${a.precoVenda||''}" oninput="resumoAp()"></div>
   <div><label>Pago?</label><select id="ap_pago"><option value="0" ${!a.pago?'selected':''}>Não</option><option value="1" ${a.pago?'selected':''}>Sim</option></select></div></div>
+ <div class="frow"><div><label>Parcelado em quantas vezes?</label><input type="number" min="1" id="ap_parcelas" value="${a.parcelas||1}" oninput="resumoAp()"></div>
+  <div><label>Parcelas já pagas</label><input type="number" min="0" id="ap_parcelasPagas" value="${a.parcelasPagas||0}" oninput="resumoAp()"></div>
+  <div><label>Valor de cada parcela</label><input id="ap_valorParcela" disabled value=""></div></div>
  <div id="resumoAp" class="mut" style="margin:8px 0"></div>
  <div class="actions">${id?`<button class="btn danger" onclick="excluir('aparelhos','${id}')">Excluir</button>`:''}
  <button class="btn sec" onclick="fechar()">Cancelar</button>
@@ -515,6 +518,10 @@ function resumoAp(){
  el.innerHTML=`Compra ${brl(compra)} + gastos usados ${brl(usados)} = <b>custo total ${brl(compra+usados)}</b>`
   +(naoUsados?` &nbsp;|&nbsp; não usado (estoque): ${brl(naoUsados)}`:'')
   +(venda?` &nbsp;|&nbsp; Lucro: <b class="${venda-compra-usados>=0?'grn':'red'}">${brl(venda-compra-usados)}</b>`:'');
+ const parc=Math.max(1,+document.getElementById('ap_parcelas').value||1);
+ const pagas=Math.min(parc,+document.getElementById('ap_parcelasPagas').value||0);
+ document.getElementById('ap_valorParcela').value=venda?brl(venda/parc):'';
+ if(venda&&parc>1) el.innerHTML+=`<br>${parc}x de <b>${brl(venda/parc)}</b> &nbsp;|&nbsp; pagas ${pagas}/${parc} &nbsp;|&nbsp; falta receber: <b class="${parc-pagas?'yel':'grn'}">${brl(venda/parc*(parc-pagas))}</b>`;
 }
 function addGasto(){
  const preco=+val('g_preco')||0;
@@ -534,7 +541,7 @@ function salvarAparelho(id){
  const d={marca:val('ap_marca'),marcaOutra:val('ap_marcaOutra'),tipo:val('ap_tipo'),btu:val('ap_btu'),status:val('ap_status'),origem:val('ap_origem'),dataCompra:val('ap_data'),
   precoCompra:+val('ap_compra')||0,defeito:val('ap_defeito'),reparo:val('ap_reparo'),detalheReparo:val('ap_detalhe'),
   clienteFinal,dataVenda:val('ap_dataVenda'),precoVenda:+val('ap_venda')||0,
-  pago:val('ap_pago')==='1',gastos:gastosTmp};
+  pago:val('ap_pago')==='1',parcelas:Math.max(1,+val('ap_parcelas')||1),parcelasPagas:+val('ap_parcelasPagas')||0,gastos:gastosTmp};
  
  if(d.status==='instalado/vendido'&&!d.dataVenda) d.dataVenda=hoje();
  if(id) Object.assign(db.aparelhos.find(x=>x.id===id),d); else db.aparelhos.push({id:uid(),...d});
