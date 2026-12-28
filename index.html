@@ -424,6 +424,9 @@ function salvarServico(id){
 /* ---------- AR CONDENADO: compra, reparo, instalação ---------- */
 const STATUS_AP=['comprado','reparando','pronto','instalado/vendido','sem conserto'];
 const REPAROS_AP=['não liga','turbina substituída','placa reparada','capacitor trocado','gás / recarga','sensor trocado','limpeza','outro'];
+const MARCAS_AP=['Springer','Midea','LG','Samsung','Philco','Elgin','Consul','Electrolux','Daikin','Fujitsu','Gree','Komeco','Agratto','Britânia','Outra'];
+const BTUS_AP=['7.000','9.000','12.000','18.000','22.000','24.000','30.000','36.000','48.000','60.000'];
+const nomeAp=a=>a.marca?`${a.marca} ${a.btu||''} ${a.tipo||''}`.trim():(a.modelo||'—');
 const GASTOS_AP=['suporte','parafusos','gás','turbina','placa','capacitor','sensor','controle remoto','tubulação','isolante','fita','outro'];
 const custoAp=a=>(+a.precoCompra||0)+(a.gastos||[]).filter(g=>g.usado).reduce((s,g)=>s+(+g.preco||0),0);
 const lucroAp=a=>(+a.precoVenda||0)-custoAp(a);
@@ -442,7 +445,7 @@ function vAparelhos(){
   <button class="btn" onclick="formAparelho()">+ Novo aparelho</button></div>
   ${db.aparelhos.length?`<table><tr><th>Aparelho</th><th>Reparo</th><th>Status</th><th>Custo total</th><th>Venda/instalação</th><th>Lucro</th><th></th></tr>
   ${[...db.aparelhos].sort((a,b)=>(b.dataCompra||'').localeCompare(a.dataCompra||'')).map(a=>`<tr>
-   <td><b>${esc(a.modelo)}</b><br><span class="mut">comprado ${fdata(a.dataCompra)}${a.origem?' de '+esc(a.origem):''} por ${brl(a.precoCompra)}${a.defeito?'<br>'+esc(a.defeito):''}</span></td>
+   <td><b>${esc(nomeAp(a))}</b><br><span class="mut">comprado ${fdata(a.dataCompra)}${a.origem?' de '+esc(a.origem):''} por ${brl(a.precoCompra)}${a.defeito?'<br>'+esc(a.defeito):''}</span></td>
    <td>${esc(a.reparo||'—')}${a.detalheReparo?`<br><span class="mut">${esc(a.detalheReparo)}</span>`:''}</td>
    <td><span class="tag">${esc(a.status)}</span>${a.clienteFinal?`<br><span class="mut">${esc(a.clienteFinal)}</span>`:''}</td>
    <td>${brl(custoAp(a))}</td><td>${a.precoVenda?brl(a.precoVenda):'—'}</td>
@@ -456,16 +459,17 @@ function formAparelho(id){
  const a=db.aparelhos.find(x=>x.id===id)||{dataCompra:hoje(),status:'comprado',gastos:[]};
  gastosTmp=JSON.parse(JSON.stringify(a.gastos||[]));
  abrir(`<h2>${id?'Editar aparelho':'Novo aparelho condenado'}</h2>
- <div class="frow"><div style="grid-column:span 2"><label>Aparelho (marca, modelo, BTU, convencional/inverter)</label>
-  <input id="ap_modelo" value="${esc(a.modelo||'')}" placeholder="Ex.: Springer 12.000 convencional"></div>
+ <div class="frow"><div><label>Marca</label><select id="ap_marca">${MARCAS_AP.map(s=>`<option ${s===a.marca?'selected':''}>${s}</option>`).join('')}</select></div>
+  <div><label>Tipo</label><select id="ap_tipo">${['convencional','inverter'].map(s=>`<option ${s===a.tipo?'selected':''}>${s}</option>`).join('')}</select></div>
+  <div><label>BTUs</label><select id="ap_btu">${BTUS_AP.map(s=>`<option ${s===a.btu?'selected':''}>${s}</option>`).join('')}</select></div>
   <div><label>Status</label><select id="ap_status">${STATUS_AP.map(s=>`<option ${s===a.status?'selected':''}>${s}</option>`).join('')}</select></div></div>
  <div class="frow"><div><label>Comprado de quem</label><input id="ap_origem" value="${esc(a.origem||'')}" placeholder="Ex.: instalador / cliente"></div>
   <div><label>Data da compra</label><input type="date" id="ap_data" value="${a.dataCompra||hoje()}"></div>
   <div><label>Preço de compra (R$)</label><input type="number" step="0.01" id="ap_compra" value="${a.precoCompra||''}" oninput="resumoAp()"></div></div>
- <div class="frow"><div style="grid-column:1/-1"><label>Defeito como chegou</label>
+ <div class="frow"><div style="grid-column:1/-1"><label>O que veio estragado</label>
   <textarea id="ap_defeito" rows="2" placeholder="Ex.: não liga, turbina travada, sem gás">${esc(a.defeito||'')}</textarea></div></div>
  <div class="frow"><div><label>Tipo de reparo</label><select id="ap_reparo">${REPAROS_AP.map(s=>`<option ${s===a.reparo?'selected':''}>${s}</option>`).join('')}</select></div>
-  <div style="grid-column:span 2"><label>Detalhe do reparo</label><input id="ap_detalhe" value="${esc(a.detalheReparo||'')}" placeholder="Ex.: turbina substituída, placa com fonte queimada"></div></div>
+  <div style="grid-column:span 2"><label>O que eu arrumei</label><input id="ap_detalhe" value="${esc(a.detalheReparo||'')}" placeholder="Ex.: troquei a turbina, reparo na fonte da placa"></div></div>
  <h2 style="font-size:15px">Gastos (suporte, parafuso, gás, peças...)</h2>
  <div id="gastosBox"></div>
  <div class="frow" style="align-items:end">
@@ -510,11 +514,11 @@ function addGasto(){
  desenhaGastos();
 }
 function salvarAparelho(id){
- const d={modelo:val('ap_modelo'),status:val('ap_status'),origem:val('ap_origem'),dataCompra:val('ap_data'),
+ const d={marca:val('ap_marca'),tipo:val('ap_tipo'),btu:val('ap_btu'),status:val('ap_status'),origem:val('ap_origem'),dataCompra:val('ap_data'),
   precoCompra:+val('ap_compra')||0,defeito:val('ap_defeito'),reparo:val('ap_reparo'),detalheReparo:val('ap_detalhe'),
   clienteFinal:val('ap_cliente'),dataVenda:val('ap_dataVenda'),precoVenda:+val('ap_venda')||0,
   pago:val('ap_pago')==='1',gastos:gastosTmp};
- if(!d.modelo) return alert('Diga qual é o aparelho.');
+ 
  if(d.status==='instalado/vendido'&&!d.dataVenda) d.dataVenda=hoje();
  if(id) Object.assign(db.aparelhos.find(x=>x.id===id),d); else db.aparelhos.push({id:uid(),...d});
  save(); fechar(); render();
