@@ -64,6 +64,7 @@ a{color:var(--acc)}
 <script>
 const KEY='bancada-placas-v1';
 let db=JSON.parse(localStorage.getItem(KEY)||'{"componentes":[],"clientes":[],"ordens":[]}');
+db.instaladores=db.instaladores||[]; db.servicos=db.servicos||[];
 let tab='painel';
 const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -71,11 +72,11 @@ const brl=v=>'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maxim
 const hoje=()=>new Date().toISOString().slice(0,10);
 const fdata=d=>d?d.split('-').reverse().join('/'):'—';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const TABS=[['painel','📊 Painel'],['ordens','🧾 Placas / Ordens'],['componentes','🗄️ Componentes'],['clientes','👥 Clientes'],['faturamento','💰 Faturamento']];
+const TABS=[['painel','📊 Painel'],['ordens','🧾 Placas / Ordens'],['componentes','🗄️ Componentes'],['clientes','👥 Clientes'],['instaladores','❄️ Instaladores'],['faturamento','💰 Faturamento']];
 
 function render(){
   document.getElementById('nav').innerHTML=TABS.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
-  ({painel:vPainel,ordens:vOrdens,componentes:vComponentes,clientes:vClientes,faturamento:vFat})[tab]();
+  ({painel:vPainel,ordens:vOrdens,componentes:vComponentes,clientes:vClientes,instaladores:vInstaladores,faturamento:vFat})[tab]();
 }
 const M=document.getElementById('main');
 const nomeCliente=id=>(db.clientes.find(c=>c.id===id)||{}).nome||'—';
@@ -329,6 +330,94 @@ function salvarCliente(id){
   if(!d.nome) return alert('Dê um nome ao cliente.');
   if(id) Object.assign(db.clientes.find(x=>x.id===id),d); else db.clientes.push({id:uid(),...d});
   save(); fechar(); render();
+}
+
+
+/* ---------- INSTALADORES + SERVIÇOS (o que vender) ---------- */
+const STATUS_INST=['não abordado','mensagem enviada','respondeu','parceiro','sem interesse'];
+const INSTALADORES_IJUI=[
+ {nome:'Machado Ar Condicionado',whats:'55 99170-6800',endereco:'R. Pernambuco, 870',obs:'climatização'},
+ {nome:'Gonzaga Climatização',whats:'55 99103-7448',endereco:'Rua Benjamin Constant, 667',obs:'climatização e hidráulica'},
+ {nome:'Antonello Climatização',whats:'55 99174-9906',endereco:'Flores da Cunha',obs:'climatização'},
+ {nome:'Ijuí Clima',whats:'55 99236-8448',endereco:'R. Albino Brendler, 554',obs:'instalação e reparo'},
+ {nome:'Marcon',whats:'55 99618-9316',endereco:'R. do Comércio, 896 - Sala 2',obs:'ar, hidráulica e elétrica'}];
+const SERVICOS_BASE=[
+ {nome:'Reparo placa convencional',preco:'200–300',obs:'orçamento fechado antes de mexer'},
+ {nome:'Reparo placa inverter',preco:'250–350',obs:'orçamento fechado antes de mexer'},
+ {nome:'Diagnóstico / orçamento',preco:'a combinar',obs:'desconta do reparo se aprovar'},
+ {nome:'Garantia do reparo',preco:'—',obs:'combinar prazo por placa'}];
+function msgInstalador(nome){
+ return encodeURIComponent(`Olá, pessoal da ${nome}, tudo bem? Sou o Gabriel, aqui de Ijuí. Trabalho com reparo de placas eletrônicas em bancada, incluindo placa de ar-condicionado convencional e inverter. Quando aparecer uma placa condenada, antes de trocar por uma nova eu posso avaliar o reparo e passar o orçamento fechado antes de mexer. Se fizer sentido pra vocês, posso ser uma opção de bancada aqui na cidade. Querem que eu deixe meu contato pra quando aparecer uma?`);
+}
+function carregarInstaladores(){
+ let n=0;
+ INSTALADORES_IJUI.forEach(i=>{ if(!db.instaladores.some(x=>x.nome===i.nome)){db.instaladores.push({id:uid(),status:'não abordado',ultimoContato:'',resposta:'',...i}); n++;} });
+ SERVICOS_BASE.forEach(sv=>{ if(!db.servicos.some(x=>x.nome===sv.nome)) db.servicos.push({id:uid(),...sv}); });
+ save(); render(); alert(n? n+' instalador(es) carregado(s).':'Já estavam carregados.');
+}
+function vInstaladores(){
+ const cont={}; STATUS_INST.forEach(s=>cont[s]=db.instaladores.filter(i=>i.status===s).length);
+ M.innerHTML=`
+ <div class="grid">
+   <div class="kpi"><div class="l">Instaladores na lista</div><div class="v">${db.instaladores.length}</div><div class="l">${cont['não abordado']||0} ainda não abordado(s)</div></div>
+   <div class="kpi"><div class="l">Mensagem enviada</div><div class="v yel">${cont['mensagem enviada']||0}</div><div class="l">aguardando resposta</div></div>
+   <div class="kpi"><div class="l">Parceiros</div><div class="v grn">${cont['parceiro']||0}</div><div class="l">quem já manda placa</div></div>
+ </div>
+ <div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">
+   <h2>❄️ Instaladores de ar — controle de abordagem</h2>
+   <div><button class="btn sec" onclick="carregarInstaladores()">Carregar os 5 de Ijuí</button>
+   <button class="btn" onclick="formInstalador()">+ Novo instalador</button></div></div>
+   ${db.instaladores.length?`<table><tr><th>Instalador</th><th>Status</th><th>Último contato</th><th>Resposta / observação</th><th></th></tr>
+   ${db.instaladores.map(i=>`<tr><td><b>${esc(i.nome)}</b><br><span class="mut">${esc(i.endereco||'')}${i.obs?' · '+esc(i.obs):''}</span></td>
+     <td><select onchange="mudarStatusInst('${i.id}',this.value)">${STATUS_INST.map(s=>`<option ${s===i.status?'selected':''}>${s}</option>`).join('')}</select></td>
+     <td>${fdata(i.ultimoContato)}</td><td>${esc(i.resposta||'—')}</td>
+     <td style="white-space:nowrap">${i.whats?`<a class="btn sm" target="_blank" href="https://wa.me/55${i.whats.replace(/\D/g,'')}?text=${msgInstalador(i.nome)}" onclick="marcarEnviado('${i.id}')">WhatsApp pronto</a>`:''}
+     <button class="btn sec sm" onclick="formInstalador('${i.id}')">Editar</button></td></tr>`).join('')}</table>`
+   :'<div class="empty">Nenhum instalador ainda. Toque em “Carregar os 5 de Ijuí”.</div>'}
+   <p class="mut">O botão abre o WhatsApp com a mensagem pronta — quem aperta enviar é você. Ao abrir, o status vira “mensagem enviada” com a data de hoje; ajuste se não enviar.</p></div>
+ <div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">
+   <h2>🏷️ O que eu vendo — serviços e preços</h2><button class="btn" onclick="formServico()">+ Novo serviço</button></div>
+   ${db.servicos.length?`<table><tr><th>Serviço</th><th>Preço</th><th>Observação</th><th></th></tr>
+   ${db.servicos.map(sv=>`<tr><td><b>${esc(sv.nome)}</b></td><td>${esc(sv.preco||'—')}</td><td>${esc(sv.obs||'—')}</td>
+     <td><button class="btn sec sm" onclick="formServico('${sv.id}')">Editar</button></td></tr>`).join('')}</table>`
+   :'<div class="empty">Nenhum serviço ainda. “Carregar os 5 de Ijuí” também traz a tabela base.</div>'}</div>`;
+}
+function mudarStatusInst(id,st){const i=db.instaladores.find(x=>x.id===id); i.status=st; if(st==='mensagem enviada') i.ultimoContato=hoje(); save(); render();}
+function marcarEnviado(id){const i=db.instaladores.find(x=>x.id===id); if(i.status==='não abordado'){i.status='mensagem enviada'; i.ultimoContato=hoje(); save(); setTimeout(render,300);}}
+function formInstalador(id){
+ const i=db.instaladores.find(x=>x.id===id)||{};
+ abrir(`<h2>${id?'Editar':'Novo'} instalador</h2>
+ <div class="frow"><div style="grid-column:span 2"><label>Nome</label><input id="in_nome" value="${esc(i.nome||'')}"></div>
+ <div><label>Status</label><select id="in_status">${STATUS_INST.map(s=>`<option ${s===i.status?'selected':''}>${s}</option>`).join('')}</select></div></div>
+ <div class="frow"><div><label>WhatsApp (DDD + número)</label><input id="in_whats" value="${esc(i.whats||'')}" placeholder="55 99999-9999"></div>
+ <div><label>Endereço</label><input id="in_end" value="${esc(i.endereco||'')}"></div>
+ <div><label>Último contato</label><input type="date" id="in_data" value="${esc(i.ultimoContato||'')}"></div></div>
+ <div class="frow"><div style="grid-column:span 3"><label>Resposta / observação</label><input id="in_resp" value="${esc(i.resposta||'')}" placeholder="Ex.: pediu pra deixar contato, paga no Pix"></div></div>
+ <div class="actions">${id?`<button class="btn danger" onclick="excluir('instaladores','${id}')">Excluir</button>`:''}
+ <button class="btn sec" onclick="fechar()">Cancelar</button>
+ <button class="btn" onclick="salvarInstalador('${id||''}')">Salvar</button></div>`);
+}
+function salvarInstalador(id){
+ const d={nome:val('in_nome'),status:val('in_status'),whats:val('in_whats'),endereco:val('in_end'),ultimoContato:val('in_data'),resposta:val('in_resp')};
+ if(!d.nome) return alert('Dê um nome ao instalador.');
+ if(id) Object.assign(db.instaladores.find(x=>x.id===id),d); else db.instaladores.push({id:uid(),obs:'',...d});
+ save(); fechar(); render();
+}
+function formServico(id){
+ const sv=db.servicos.find(x=>x.id===id)||{};
+ abrir(`<h2>${id?'Editar':'Novo'} serviço</h2>
+ <div class="frow"><div style="grid-column:span 2"><label>Serviço</label><input id="sv_nome" value="${esc(sv.nome||'')}"></div>
+ <div><label>Preço</label><input id="sv_preco" value="${esc(sv.preco||'')}" placeholder="Ex.: 250–350"></div></div>
+ <div class="frow"><div style="grid-column:span 3"><label>Observação</label><input id="sv_obs" value="${esc(sv.obs||'')}"></div></div>
+ <div class="actions">${id?`<button class="btn danger" onclick="excluir('servicos','${id}')">Excluir</button>`:''}
+ <button class="btn sec" onclick="fechar()">Cancelar</button>
+ <button class="btn" onclick="salvarServico('${id||''}')">Salvar</button></div>`);
+}
+function salvarServico(id){
+ const d={nome:val('sv_nome'),preco:val('sv_preco'),obs:val('sv_obs')};
+ if(!d.nome) return alert('Dê um nome ao serviço.');
+ if(id) Object.assign(db.servicos.find(x=>x.id===id),d); else db.servicos.push({id:uid(),...d});
+ save(); fechar(); render();
 }
 
 /* ---------- FATURAMENTO ---------- */
