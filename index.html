@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bancada — Reparo de Placas</title>
+<style>
+:root{--bg:#0f1419;--card:#1a222c;--card2:#222e3a;--txt:#e8eef4;--mut:#93a5b5;--acc:#2ea6ff;--grn:#2ecc71;--red:#ff5c5c;--yel:#ffc542;--bd:#2c3a48}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px}
+header{background:var(--card);border-bottom:1px solid var(--bd);padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+header h1{font-size:19px} header h1 span{color:var(--acc)}
+nav{display:flex;gap:6px;flex-wrap:wrap;padding:12px 18px 0}
+nav button{background:var(--card);color:var(--mut);border:1px solid var(--bd);border-radius:20px;padding:8px 16px;cursor:pointer;font-size:14px}
+nav button.on{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+main{padding:18px;max-width:1200px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px}
+.kpi .v{font-size:26px;font-weight:700;margin-top:4px}
+.kpi .l{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:16px}
+.card h2{font-size:16px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--bd);vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+tr:hover td{background:var(--card2)}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;font-size:14px;font-weight:600}
+.btn.sec{background:var(--card2);color:var(--txt);border:1px solid var(--bd)}
+.btn.sm{padding:5px 10px;font-size:13px;border-radius:8px}
+.btn.danger{background:transparent;color:var(--red);border:1px solid var(--red)}
+input,select,textarea{background:var(--bg);color:var(--txt);border:1px solid var(--bd);border-radius:9px;padding:9px 11px;font-size:14px;width:100%}
+label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
+.frow{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:12px}
+.tag{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}
+.t-aguardando{background:#3a3320;color:var(--yel)} .t-reparando{background:#17324a;color:var(--acc)}
+.t-pronta{background:#14382a;color:var(--grn)} .t-entregue{background:#26303b;color:var(--mut)}
+.t-semconserto{background:#3d1f1f;color:var(--red)}
+.mut{color:var(--mut)} .grn{color:var(--grn)} .red{color:var(--red)} .yel{color:var(--yel)}
+.search{max-width:340px;margin-bottom:12px}
+.bar{height:10px;background:var(--card2);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+dialog{background:var(--card);color:var(--txt);border:1px solid var(--bd);border-radius:16px;padding:22px;max-width:640px;width:94vw;max-height:90vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+dialog h2{margin-bottom:14px;font-size:17px}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+a{color:var(--acc)}
+.empty{color:var(--mut);text-align:center;padding:26px 10px}
+@media print{header,nav,.noprint{display:none}body{background:#fff;color:#000}.card{border:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔧 Bancada <span>Reparo de Placas</span></h1>
+  <div class="noprint" style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn sec sm" onclick="exportBackup()">⬇ Backup</button>
+    <label class="btn sec sm" style="margin:0;cursor:pointer">⬆ Restaurar<input type="file" accept=".json" hidden onchange="importBackup(event)"></label>
+  </div>
+</header>
+<nav id="nav"></nav>
+<main id="main"></main>
+
+<dialog id="dlg"><div id="dlgBody"></div></dialog>
+
+<script>
+const KEY='bancada-placas-v1';
+let db=JSON.parse(localStorage.getItem(KEY)||'{"componentes":[],"clientes":[],"ordens":[]}');
+let tab='painel';
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const brl=v=>'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const hoje=()=>new Date().toISOString().slice(0,10);
+const fdata=d=>d?d.split('-').reverse().join('/'):'—';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const TABS=[['painel','📊 Painel'],['ordens','🧾 Placas / Ordens'],['componentes','🗄️ Componentes'],['clientes','👥 Clientes'],['faturamento','💰 Faturamento']];
+
+function render(){
+  document.getElementById('nav').innerHTML=TABS.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render()">${l}</button>`).join('');
+  ({painel:vPainel,ordens:vOrdens,componentes:vComponentes,clientes:vClientes,faturamento:vFat})[tab]();
+}
+const M=document.getElementById('main');
+const nomeCliente=id=>(db.clientes.find(c=>c.id===id)||{}).nome||'—';
+const custoOrdem=o=>(o.itens||[]).reduce((s,i)=>s+(+i.qtd||0)*(+i.custo||0),0);
+const lucroOrdem=o=>(+o.valor||0)-custoOrdem(o);
+
+/* ---------- PAINEL ---------- */
+function vPainel(){
+  const mes=hoje().slice(0,7);
+  const doMes=db.ordens.filter(o=>(o.entrega||'').startsWith(mes)&&o.status==='entregue');
+  const fat=doMes.reduce((s,o)=>s+(+o.valor||0),0), luc=doMes.reduce((s,o)=>s+lucroOrdem(o),0);
+  const abertas=db.ordens.filter(o=>['aguardando','reparando'].includes(o.status));
+  const prontas=db.ordens.filter(o=>o.status==='pronta');
+  const receber=db.ordens.filter(o=>o.status==='entregue'&&!o.pago).reduce((s,o)=>s+(+o.valor||0),0);
+  const estoque=db.componentes.reduce((s,c)=>s+(+c.qtd||0)*(+c.custo||0),0);
+  const baixos=db.componentes.filter(c=>(+c.qtd||0)<=(+c.minimo||0));
+  M.innerHTML=`
+  <div class="grid">
+    <div class="kpi"><div class="l">Faturado no mês (entregues)</div><div class="v grn">${brl(fat)}</div><div class="l">${doMes.length} placa(s) entregue(s)</div></div>
+    <div class="kpi"><div class="l">Lucro no mês (sem mão de obra)</div><div class="v">${brl(luc)}</div><div class="l">valor − custo dos componentes</div></div>
+    <div class="kpi"><div class="l">Na bancada agora</div><div class="v">${abertas.length}</div><div class="l">${prontas.length} pronta(s) aguardando retirada</div></div>
+    <div class="kpi"><div class="l">A receber</div><div class="v ${receber?'yel':''}">${brl(receber)}</div><div class="l">entregue e não pago</div></div>
+    <div class="kpi"><div class="l">Valor em estoque</div><div class="v">${brl(estoque)}</div><div class="l">${db.componentes.length} item(ns) cadastrado(s)</div></div>
+  </div>
+  ${baixos.length?`<div class="card"><h2>⚠️ Estoque baixo — comprar</h2><table><tr><th>Componente</th><th>Gaveta</th><th>Qtd</th><th>Mínimo</th></tr>
+    ${baixos.map(c=>`<tr><td>${esc(c.nome)}</td><td>${esc(c.gaveta||'—')}</td><td class="red"><b>${c.qtd}</b></td><td>${c.minimo}</td></tr>`).join('')}</table></div>`:''}
+  <div class="card"><h2>🧾 Placas na bancada</h2>${tabelaOrdens(abertas.concat(prontas))}</div>`;
+}
+function tabelaOrdens(lista){
+  if(!lista.length) return '<div class="empty">Nenhuma placa aqui ainda.</div>';
+  return `<table><tr><th>OS</th><th>Cliente</th><th>Placa / Equipamento</th><th>Entrada</th><th>Status</th><th>Valor</th><th></th></tr>
+  ${lista.map(o=>`<tr><td><b>#${o.numero}</b></td><td>${esc(nomeCliente(o.clienteId))}</td>
+    <td>${esc(o.placa)}<br><span class="mut">${esc(o.defeito||'')}</span></td>
+    <td>${fdata(o.entrada)}</td><td><span class="tag t-${o.status}">${o.status}</span></td>
+    <td>${brl(o.valor)}${o.pago?'':' <span class="yel">•</span>'}</td>
+    <td style="white-space:nowrap"><button class="btn sec sm" onclick="formOrdem('${o.id}')">Abrir</button></td></tr>`).join('')}</table>`;
+}
+
+/* ---------- ORDENS ---------- */
+function vOrdens(){
+  M.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">
+    <h2>🧾 Placas / Ordens de serviço</h2><button class="btn" onclick="formOrdem()">+ Nova placa</button></div>
+    <input class="search" placeholder="Buscar cliente, placa, defeito..." oninput="buscaOrdem(this.value)">
+    <div id="listaOrdens">${tabelaOrdens([...db.ordens].sort((a,b)=>b.numero-a.numero))}</div></div>`;
+}
+function buscaOrdem(q){
+  q=q.toLowerCase();
+  const l=db.ordens.filter(o=>(nomeCliente(o.clienteId)+' '+o.placa+' '+(o.defeito||'')+' #'+o.numero).toLowerCase().includes(q));
+  document.getElementById('listaOrdens').innerHTML=tabelaOrdens(l.sort((a,b)=>b.numero-a.numero));
+}
+let itensTmp=[];
+function formOrdem(id){
+  const o=db.ordens.find(x=>x.id===id)||{numero:(Math.max(0,...db.ordens.map(x=>x.numero))+1),entrada:hoje(),status:'aguardando',itens:[]};
+  itensTmp=JSON.parse(JSON.stringify(o.itens||[]));
+  abrir(`
+  <h2>${id?'OS #'+o.numero:'Nova placa — OS #'+o.numero}</h2>
+  <div class="frow">
+    <div><label>Cliente</label><select id="f_cliente">${db.clientes.map(c=>`<option value="${c.id}" ${c.id===o.clienteId?'selected':''}>${esc(c.nome)}</option>`).join('')||'<option value="">— cadastre um cliente antes —</option>'}</select></div>
+    <div><label>Data de entrada</label><input type="date" id="f_entrada" value="${o.entrada||hoje()}"></div>
+    <div><label>Status</label><select id="f_status">${['aguardando','reparando','pronta','entregue','semconserto'].map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></div>
+  </div>
+  <div class="frow">
+    <div style="grid-column:span 2"><label>Placa / equipamento (marca, modelo, convencional/inverter)</label><input id="f_placa" value="${esc(o.placa||'')}" placeholder="Ex.: Midea inverter 12.000 — placa condensadora"></div>
+    <div><label>Data de entrega</label><input type="date" id="f_entrega" value="${o.entrega||''}"></div>
+  </div>
+  <div class="frow"><div style="grid-column:1/-1"><label>Defeito relatado / diagnóstico</label><textarea id="f_defeito" rows="2">${esc(o.defeito||'')}</textarea></div></div>
+  <div class="frow"><div style="grid-column:1/-1"><label>Serviço feito</label><textarea id="f_servico" rows="2">${esc(o.servico||'')}</textarea></div></div>
+  <h2 style="font-size:15px">Componentes usados</h2>
+  <div id="itensBox"></div>
+  <div class="frow" style="align-items:end">
+    <div style="grid-column:span 2"><label>Adicionar do estoque</label><select id="f_comp">${db.componentes.map(c=>`<option value="${c.id}">${esc(c.nome)} — gaveta ${esc(c.gaveta||'?')} — ${c.qtd} un — ${brl(c.custo)}</option>`).join('')}</select></div>
+    <div><label>Qtd</label><input type="number" id="f_qtd" value="1" min="1"></div>
+    <div><button class="btn sec" onclick="addItem()">Adicionar</button></div>
+  </div>
+  <div class="frow">
+    <div><label>Valor cobrado (R$)</label><input type="number" step="0.01" id="f_valor" value="${o.valor||''}" oninput="resumoOrdem()"></div>
+    <div><label>Garantia (dias)</label><input type="number" id="f_garantia" value="${o.garantia||90}"></div>
+    <div><label>Pago?</label><select id="f_pago"><option value="0" ${!o.pago?'selected':''}>Não</option><option value="1" ${o.pago?'selected':''}>Sim</option></select></div>
+    <div><label>Forma de pagamento</label><select id="f_forma">${['Pix','Dinheiro','Cartão','Transferência'].map(s=>`<option ${s===o.forma?'selected':''}>${s}</option>`).join('')}</select></div>
+  </div>
+  <div id="resumo" class="mut" style="margin:8px 0"></div>
+  <div class="actions">
+    ${id?`<button class="btn danger" onclick="excluir('ordens','${id}')">Excluir</button>
+    <button class="btn sec" onclick="imprimirOS('${id}')">🖨 Imprimir OS</button>
+    <button class="btn sec" onclick="whatsCliente('${id}')">💬 WhatsApp cliente</button>`:''}
+    <button class="btn sec" onclick="fechar()">Cancelar</button>
+    <button class="btn" onclick="salvarOrdem('${id||''}',${o.numero})">Salvar</button>
+  </div>`);
+  desenhaItens();
+}
+function desenhaItens(){
+  document.getElementById('itensBox').innerHTML=itensTmp.length?
+   `<table><tr><th>Componente</th><th>Qtd</th><th>Custo un.</th><th>Total</th><th></th></tr>
+    ${itensTmp.map((i,ix)=>`<tr><td>${esc(i.nome)}</td><td>${i.qtd}</td><td>${brl(i.custo)}</td><td>${brl(i.qtd*i.custo)}</td>
+    <td><button class="btn danger sm" onclick="itensTmp.splice(${ix},1);desenhaItens()">✕</button></td></tr>`).join('')}</table>`
+   :'<div class="empty">Nenhum componente lançado.</div>';
+  resumoOrdem();
+}
+function resumoOrdem(){
+  const el=document.getElementById('resumo'); if(!el) return;
+  const custo=itensTmp.reduce((s,i)=>s+i.qtd*i.custo,0);
+  const valor=+document.getElementById('f_valor').value||0;
+  el.innerHTML=`Custo dos componentes: <b>${brl(custo)}</b> &nbsp;|&nbsp; Lucro: <b class="${valor-custo>=0?'grn':'red'}">${brl(valor-custo)}</b>`;
+}
+function addItem(){
+  const c=db.componentes.find(x=>x.id===document.getElementById('f_comp').value);
+  if(!c) return alert('Cadastre o componente no estoque antes.');
+  const qtd=+document.getElementById('f_qtd').value||1;
+  itensTmp.push({compId:c.id,nome:c.nome,qtd,custo:+c.custo||0});
+  desenhaItens();
+}
+function salvarOrdem(id,numero){
+  const dados={numero,clienteId:val('f_cliente'),entrada:val('f_entrada'),status:val('f_status'),
+    placa:val('f_placa'),entrega:val('f_entrega'),defeito:val('f_defeito'),servico:val('f_servico'),
+    valor:+val('f_valor')||0,garantia:+val('f_garantia')||90,pago:val('f_pago')==='1',forma:val('f_forma'),itens:itensTmp};
+  if(dados.status==='entregue'&&!dados.entrega) dados.entrega=hoje();
+  if(id){ const o=db.ordens.find(x=>x.id===id); baixarEstoque(o.itens,-1); Object.assign(o,dados); baixarEstoque(dados.itens,1); }
+  else { dados.id=uid(); db.ordens.push(dados); baixarEstoque(dados.itens,1); }
+  save(); fechar(); render();
+}
+function baixarEstoque(itens,sinal){ // sinal 1 = baixa, -1 = devolve
+  (itens||[]).forEach(i=>{const c=db.componentes.find(x=>x.id===i.compId); if(c) c.qtd=Math.max(0,(+c.qtd||0)-sinal*i.qtd);});
+}
+function whatsCliente(id){
+  const o=db.ordens.find(x=>x.id===id), c=db.clientes.find(x=>x.id===o.clienteId);
+  if(!c||!c.whats) return alert('Cliente sem WhatsApp cadastrado.');
+  const msg=`Olá ${c.nome}! Aqui é o Gabriel, do reparo de placas. Sua placa (${o.placa}) está ${o.status==='pronta'?'pronta para retirada':o.status}. Valor: ${brl(o.valor)}. Qualquer dúvida me chama aqui.`;
+  window.open('https://wa.me/55'+c.whats.replace(/\D/g,'')+'?text='+encodeURIComponent(msg),'_blank');
+}
+function imprimirOS(id){
+  const o=db.ordens.find(x=>x.id===id);
+  const w=window.open('','_blank');
+  w.document.write(`<html><head><title>OS #${o.numero}</title><style>body{font-family:sans-serif;padding:30px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:8px;text-align:left}</style></head><body>
+  <h2>Ordem de Serviço #${o.numero} — Reparo de Placas</h2>
+  <p><b>Cliente:</b> ${esc(nomeCliente(o.clienteId))}<br><b>Placa:</b> ${esc(o.placa)}<br>
+  <b>Entrada:</b> ${fdata(o.entrada)} &nbsp; <b>Entrega:</b> ${fdata(o.entrega)}<br>
+  <b>Defeito:</b> ${esc(o.defeito||'—')}<br><b>Serviço:</b> ${esc(o.servico||'—')}</p>
+  <table><tr><th>Componente trocado</th><th>Qtd</th></tr>${(o.itens||[]).map(i=>`<tr><td>${esc(i.nome)}</td><td>${i.qtd}</td></tr>`).join('')||'<tr><td colspan="2">—</td></tr>'}</table>
+  <p><b>Valor:</b> ${brl(o.valor)} &nbsp; <b>Garantia:</b> ${o.garantia||90} dias (somente o defeito reparado)</p>
+  <p style="margin-top:50px">Assinatura: ___________________________________</p>
+  <script>print()<\/script></body></html>`);
+  w.document.close();
+}
+
+/* ---------- COMPONENTES ---------- */
+function vComponentes(){
+  M.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">
+    <h2>🗄️ Componentes / gavetas</h2><span><button class="btn sec" onclick="carregarGaveteiro()">📷 Carregar lista das gavetas (fotos)</button>
+    <button class="btn" onclick="formComp()">+ Novo componente</button></span></div>
+    <input class="search" placeholder="Buscar componente, código, gaveta..." oninput="buscaComp(this.value)">
+    <div id="listaComp">${tabelaComp(db.componentes)}</div></div>`;
+}
+function tabelaComp(lista){
+  if(!lista.length) return '<div class="empty">Nenhum componente cadastrado. Comece pelas gavetas: nome, código, gaveta, quantidade e quanto pagou.</div>';
+  return `<table><tr><th>Componente</th><th>Gaveta</th><th>Qtd</th><th>Custo un.</th><th>Datasheet</th><th></th></tr>
+  ${[...lista].sort((a,b)=>(a.gaveta||'').localeCompare(b.gaveta||'')||a.nome.localeCompare(b.nome)).map(c=>`<tr>
+    <td><b>${esc(c.nome)}</b>${c.codigo?`<br><span class="mut">${esc(c.codigo)}</span>`:''}${c.obs?`<br><span class="mut">${esc(c.obs)}</span>`:''}</td>
+    <td>${esc(c.gaveta||'—')}</td>
+    <td class="${(+c.qtd||0)<=(+c.minimo||0)?'red':''}"><b>${c.qtd}</b>${c.minimo?` <span class="mut">/ mín ${c.minimo}</span>`:''}</td>
+    <td>${brl(c.custo)}</td>
+    <td>${c.datasheet?`<a href="${esc(c.datasheet)}" target="_blank">abrir</a>`:'—'}</td>
+    <td style="white-space:nowrap"><button class="btn sec sm" onclick="ajusteQtd('${c.id}',1)">+1</button>
+    <button class="btn sec sm" onclick="ajusteQtd('${c.id}',-1)">−1</button>
+    <button class="btn sec sm" onclick="formComp('${c.id}')">Editar</button></td></tr>`).join('')}</table>`;
+}
+/* Lista lida das etiquetas do gaveteiro (96 gavetas, fotos de jun/out 2025 e out 2026).
+   Quantidade e custo ficam para conferir na bancada. */
+const GAVETEIRO=[
+ ['Resistores SMD chip (faixas 0R–220k)','SMD chip'],['Resistor SMD 0,010R (shunt)','0,010R'],
+ ['Resistores SMD valores: 1,2R / 2R / 2,7R / 7,5R','SMD'],['Resistores SMD valores: 47R / 51R / 100R / 510R','SMD'],
+ ['Resistores SMD valores: 1k / 2k / 4,7k / 10k / 470k','SMD'],['Resistores PTH (faixas 1k–900k)','PTH'],
+ ['Capacitores SMD chip 15pF–82pF','SMD chip'],['Capacitores SMD 1n / 10n','SMD'],
+ ['Capacitor eletrolítico 25V 470µF','C-EL'],['Capacitor eletrolítico 25V 1000µF','C-EL'],
+ ['Capacitor eletrolítico 35V 4700µF','C-EL'],['Capacitor eletrolítico 50V 47µF','C-EL'],
+ ['Capacitor eletrolítico 50V 22µF','C-EL'],
+ ['Diodo zener 3V0','DZ 3V0'],['Diodo zener 3V3','DZ 3V3'],['Diodo zener 3V9','DZ 3V9'],
+ ['Diodo zener 4V7','DZ 4V7'],['Diodo zener 5V1','DZ 5V1'],['Diodo zener 7V5','DZ 7V5'],
+ ['Diodo zener 8V2','DZ 8V2'],['Diodo zener 12V','DZ 12V'],['Diodo zener 15V','DZ 15V'],
+ ['Diodo zener 16V','DZ 16V'],['Diodo zener 18V','DZ 18V'],['Diodo zener 20V','DZ 20V'],
+ ['Diodo zener 24V','DZ 24V'],['Diodo 1N4148','1N4148'],['Diodo retificador 1N4007','1N4007'],
+ ['Triac Z0107NA','Z0107NA'],['Transistor 2N2222A','2N2222A'],
+ ['Regulador 7805 SMD','7805'],['Regulador 7805CV PTH','7805CV'],
+ ['Regulador L7812CV','L7812CV'],['Regulador L7815CV PTH','L7815CV'],
+ ['Ponte retificadora D15XB60','D15XB60'],['Ponte retificadora D15XB80','D15XB80'],
+ ['Ponte retificadora 25XB60','25XB60'],['Controlador PWM TNY268PN','TNY268PN'],
+ ['Controlador PWM TNY274PN','TNY274PN'],['Peças Placa LG','LG'],['TIEDA (conferir etiqueta)','TIEDA']
+];
+function carregarGaveteiro(){
+  let novos=0;
+  GAVETEIRO.forEach(([nome,codigo])=>{
+    if(db.componentes.some(c=>c.nome===nome)) return;
+    db.componentes.push({id:uid(),nome,codigo,gaveta:'a conferir',qtd:0,minimo:0,custo:0,datasheet:'',obs:'Lido da etiqueta na foto do gaveteiro — conferir gaveta, quantidade e custo.'});
+    novos++;
+  });
+  save(); render();
+  alert(novos?novos+' componentes carregados das fotos. Agora é conferir gaveta, quantidade e custo de cada um.':'A lista das gavetas já estava carregada.');
+}
+function buscaComp(q){q=q.toLowerCase();
+  document.getElementById('listaComp').innerHTML=tabelaComp(db.componentes.filter(c=>(c.nome+' '+(c.codigo||'')+' '+(c.gaveta||'')).toLowerCase().includes(q)));}
+function ajusteQtd(id,d){const c=db.componentes.find(x=>x.id===id);c.qtd=Math.max(0,(+c.qtd||0)+d);save();render();}
+function formComp(id){
+  const c=db.componentes.find(x=>x.id===id)||{};
+  abrir(`<h2>${id?'Editar':'Novo'} componente</h2>
+  <div class="frow"><div style="grid-column:span 2"><label>Nome</label><input id="c_nome" value="${esc(c.nome||'')}" placeholder="Ex.: Capacitor eletrolítico 470uF 25V"></div>
+  <div><label>Código / referência</label><input id="c_codigo" value="${esc(c.codigo||'')}" placeholder="Ex.: IRF740, TNY278"></div></div>
+  <div class="frow">
+    <div><label>Gaveta</label><input id="c_gaveta" value="${esc(c.gaveta||'')}" placeholder="Ex.: G3, fileira 2"></div>
+    <div><label>Quantidade</label><input type="number" id="c_qtd" value="${c.qtd??''}"></div>
+    <div><label>Estoque mínimo (alerta)</label><input type="number" id="c_minimo" value="${c.minimo??2}"></div>
+    <div><label>Custo unitário (R$)</label><input type="number" step="0.01" id="c_custo" value="${c.custo??''}"></div>
+  </div>
+  <div class="frow"><div style="grid-column:1/-1"><label>Link do datasheet (PDF)</label><input id="c_datasheet" value="${esc(c.datasheet||'')}" placeholder="https://..."></div></div>
+  <div class="frow"><div style="grid-column:1/-1"><label>Observações (onde usa, placa que costuma dar defeito...)</label><textarea id="c_obs" rows="2">${esc(c.obs||'')}</textarea></div></div>
+  <div class="actions">${id?`<button class="btn danger" onclick="excluir('componentes','${id}')">Excluir</button>`:''}
+  <button class="btn sec" onclick="fechar()">Cancelar</button>
+  <button class="btn" onclick="salvarComp('${id||''}')">Salvar</button></div>`);
+}
+function salvarComp(id){
+  const d={nome:val('c_nome'),codigo:val('c_codigo'),gaveta:val('c_gaveta'),qtd:+val('c_qtd')||0,
+    minimo:+val('c_minimo')||0,custo:+val('c_custo')||0,datasheet:val('c_datasheet'),obs:val('c_obs')};
+  if(!d.nome) return alert('Dê um nome ao componente.');
+  if(id) Object.assign(db.componentes.find(x=>x.id===id),d); else db.componentes.push({id:uid(),...d});
+  save(); fechar(); render();
+}
+
+/* ---------- CLIENTES ---------- */
+function vClientes(){
+  M.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px">
+    <h2>👥 Clientes / instaladores parceiros</h2><button class="btn" onclick="formCliente()">+ Novo cliente</button></div>
+    ${db.clientes.length?`<table><tr><th>Nome</th><th>Tipo</th><th>WhatsApp</th><th>Placas</th><th>Total já pago</th><th></th></tr>
+    ${db.clientes.map(c=>{const os=db.ordens.filter(o=>o.clienteId===c.id);
+      return `<tr><td><b>${esc(c.nome)}</b>${c.obs?`<br><span class="mut">${esc(c.obs)}</span>`:''}</td><td>${esc(c.tipo||'cliente')}</td>
+      <td>${c.whats?`<a target="_blank" href="https://wa.me/55${c.whats.replace(/\D/g,'')}">${esc(c.whats)}</a>`:'—'}</td>
+      <td>${os.length}</td><td>${brl(os.filter(o=>o.pago).reduce((s,o)=>s+(+o.valor||0),0))}</td>
+      <td><button class="btn sec sm" onclick="formCliente('${c.id}')">Editar</button></td></tr>`;}).join('')}</table>`
+    :'<div class="empty">Nenhum cliente ainda. Cadastre os instaladores parceiros aqui.</div>'}</div>`;
+}
+function formCliente(id){
+  const c=db.clientes.find(x=>x.id===id)||{};
+  abrir(`<h2>${id?'Editar':'Novo'} cliente</h2>
+  <div class="frow"><div style="grid-column:span 2"><label>Nome</label><input id="cl_nome" value="${esc(c.nome||'')}"></div>
+  <div><label>Tipo</label><select id="cl_tipo">${['instalador parceiro','cliente final','empresa'].map(s=>`<option ${s===c.tipo?'selected':''}>${s}</option>`).join('')}</select></div></div>
+  <div class="frow"><div><label>WhatsApp (DDD + número)</label><input id="cl_whats" value="${esc(c.whats||'')}" placeholder="55 99999-9999"></div>
+  <div style="grid-column:span 2"><label>Observações</label><input id="cl_obs" value="${esc(c.obs||'')}" placeholder="Ex.: traz placa toda semana, paga no Pix"></div></div>
+  <div class="actions">${id?`<button class="btn danger" onclick="excluir('clientes','${id}')">Excluir</button>`:''}
+  <button class="btn sec" onclick="fechar()">Cancelar</button>
+  <button class="btn" onclick="salvarCliente('${id||''}')">Salvar</button></div>`);
+}
+function salvarCliente(id){
+  const d={nome:val('cl_nome'),tipo:val('cl_tipo'),whats:val('cl_whats'),obs:val('cl_obs')};
+  if(!d.nome) return alert('Dê um nome ao cliente.');
+  if(id) Object.assign(db.clientes.find(x=>x.id===id),d); else db.clientes.push({id:uid(),...d});
+  save(); fechar(); render();
+}
+
+/* ---------- FATURAMENTO ---------- */
+function vFat(){
+  const meses={};
+  db.ordens.filter(o=>o.status==='entregue').forEach(o=>{
+    const m=(o.entrega||o.entrada||'').slice(0,7); if(!m) return;
+    meses[m]=meses[m]||{fat:0,custo:0,n:0,recebido:0};
+    meses[m].fat+=+o.valor||0; meses[m].custo+=custoOrdem(o); meses[m].n++;
+    if(o.pago) meses[m].recebido+=+o.valor||0;
+  });
+  const keys=Object.keys(meses).sort().reverse();
+  const max=Math.max(1,...keys.map(k=>meses[k].fat));
+  const totFat=keys.reduce((s,k)=>s+meses[k].fat,0), totLuc=keys.reduce((s,k)=>s+meses[k].fat-meses[k].custo,0);
+  const receber=db.ordens.filter(o=>o.status==='entregue'&&!o.pago);
+  M.innerHTML=`
+  <div class="grid">
+    <div class="kpi"><div class="l">Faturamento total (entregues)</div><div class="v grn">${brl(totFat)}</div></div>
+    <div class="kpi"><div class="l">Lucro total</div><div class="v">${brl(totLuc)}</div><div class="l">descontado só componente</div></div>
+    <div class="kpi"><div class="l">A receber</div><div class="v ${receber.length?'yel':''}">${brl(receber.reduce((s,o)=>s+(+o.valor||0),0))}</div><div class="l">${receber.length} placa(s)</div></div>
+  </div>
+  <div class="card"><h2>💰 Por mês</h2>
+  ${keys.length?`<table><tr><th>Mês</th><th>Placas</th><th>Faturado</th><th>Custo comp.</th><th>Lucro</th><th>Recebido</th><th style="width:26%"></th></tr>
+    ${keys.map(k=>{const m=meses[k];return `<tr><td><b>${k.split('-').reverse().join('/')}</b></td><td>${m.n}</td>
+      <td class="grn">${brl(m.fat)}</td><td>${brl(m.custo)}</td><td><b>${brl(m.fat-m.custo)}</b></td><td>${brl(m.recebido)}</td>
+      <td><div class="bar"><i style="width:${m.fat/max*100}%"></i></div></td></tr>`;}).join('')}</table>`
+    :'<div class="empty">Nenhuma placa entregue ainda. Quando entregar a primeira, o faturamento aparece aqui.</div>'}</div>
+  ${receber.length?`<div class="card"><h2>⏳ A receber</h2>${tabelaOrdens(receber)}</div>`:''}`;
+}
+
+/* ---------- GERAL ---------- */
+const val=id=>document.getElementById(id).value.trim();
+function abrir(html){document.getElementById('dlgBody').innerHTML=html;document.getElementById('dlg').showModal();}
+function fechar(){document.getElementById('dlg').close();}
+function excluir(tabela,id){
+  if(!confirm('Excluir mesmo? Não tem volta.')) return;
+  if(tabela==='ordens'){const o=db.ordens.find(x=>x.id===id); if(o) baixarEstoque(o.itens,-1);}
+  db[tabela]=db[tabela].filter(x=>x.id!==id); save(); fechar(); render();
+}
+function exportBackup(){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));
+  a.download='bancada-backup-'+hoje()+'.json'; a.click();
+}
+function importBackup(ev){
+  const f=ev.target.files[0]; if(!f) return;
+  f.text().then(t=>{try{const d=JSON.parse(t);
+    if(!d.componentes||!d.clientes||!d.ordens) throw 0;
+    if(confirm('Restaurar backup? Isso substitui os dados atuais deste aparelho.')){db=d;save();render();}
+  }catch(e){alert('Arquivo inválido.');}});
+}
+render();
+</script>
+</body>
+</html>
