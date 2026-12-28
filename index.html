@@ -426,7 +426,7 @@ const STATUS_AP=['comprado','reparando','pronto','instalado/vendido','sem conser
 const REPAROS_AP=['não liga','turbina substituída','placa reparada','capacitor trocado','gás / recarga','sensor trocado','limpeza','outro'];
 const MARCAS_AP=['Springer','Midea','LG','Samsung','Philco','Elgin','Consul','Electrolux','Daikin','Fujitsu','Gree','Komeco','Agratto','Britânia','Outra'];
 const BTUS_AP=['7.000','9.000','12.000','18.000','22.000','24.000','30.000','36.000','48.000','60.000'];
-const nomeAp=a=>a.marca?`${a.marca} ${a.btu||''} ${a.tipo||''}`.trim():(a.modelo||'—');
+const nomeAp=a=>a.marca?`${a.marca==='Outra'&&a.marcaOutra?a.marcaOutra:a.marca} ${a.btu||''} ${a.tipo||''}`.trim():(a.modelo||'—');
 const GASTOS_AP=['suporte','parafusos','gás','turbina','placa','capacitor','sensor','controle remoto','tubulação','isolante','fita','outro'];
 const custoAp=a=>(+a.precoCompra||0)+(a.gastos||[]).filter(g=>g.usado).reduce((s,g)=>s+(+g.preco||0),0);
 const lucroAp=a=>(+a.precoVenda||0)-custoAp(a);
@@ -459,7 +459,8 @@ function formAparelho(id){
  const a=db.aparelhos.find(x=>x.id===id)||{dataCompra:hoje(),status:'comprado',gastos:[]};
  gastosTmp=JSON.parse(JSON.stringify(a.gastos||[]));
  abrir(`<h2>${id?'Editar aparelho':'Novo aparelho condenado'}</h2>
- <div class="frow"><div><label>Marca</label><select id="ap_marca">${MARCAS_AP.map(s=>`<option ${s===a.marca?'selected':''}>${s}</option>`).join('')}</select></div>
+ <div class="frow"><div><label>Marca</label><select id="ap_marca" onchange="document.getElementById('ap_marcaOutraBox').style.display=this.value==='Outra'?'block':'none'">${MARCAS_AP.map(s=>`<option ${s===a.marca?'selected':''}>${s}</option>`).join('')}</select>
+  <div id="ap_marcaOutraBox" style="display:${a.marca==='Outra'?'block':'none'};margin-top:6px"><input id="ap_marcaOutra" value="${esc(a.marcaOutra||'')}" placeholder="Nome da máquina"></div></div>
   <div><label>Tipo</label><select id="ap_tipo">${['convencional','inverter'].map(s=>`<option ${s===a.tipo?'selected':''}>${s}</option>`).join('')}</select></div>
   <div><label>BTUs</label><select id="ap_btu">${BTUS_AP.map(s=>`<option ${s===a.btu?'selected':''}>${s}</option>`).join('')}</select></div>
   <div><label>Status</label><select id="ap_status">${STATUS_AP.map(s=>`<option ${s===a.status?'selected':''}>${s}</option>`).join('')}</select></div></div>
@@ -514,7 +515,7 @@ function addGasto(){
  desenhaGastos();
 }
 function salvarAparelho(id){
- const d={marca:val('ap_marca'),tipo:val('ap_tipo'),btu:val('ap_btu'),status:val('ap_status'),origem:val('ap_origem'),dataCompra:val('ap_data'),
+ const d={marca:val('ap_marca'),marcaOutra:val('ap_marcaOutra'),tipo:val('ap_tipo'),btu:val('ap_btu'),status:val('ap_status'),origem:val('ap_origem'),dataCompra:val('ap_data'),
   precoCompra:+val('ap_compra')||0,defeito:val('ap_defeito'),reparo:val('ap_reparo'),detalheReparo:val('ap_detalhe'),
   clienteFinal:val('ap_cliente'),dataVenda:val('ap_dataVenda'),precoVenda:+val('ap_venda')||0,
   pago:val('ap_pago')==='1',gastos:gastosTmp};
