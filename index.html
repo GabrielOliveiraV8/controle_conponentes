@@ -64,7 +64,7 @@ a{color:var(--acc)}
 <script>
 const KEY='bancada-placas-v1';
 let db=JSON.parse(localStorage.getItem(KEY)||'{"componentes":[],"clientes":[],"ordens":[]}');
-db.instaladores=db.instaladores||[]; db.servicos=db.servicos||[]; db.aparelhos=db.aparelhos||[];
+db.instaladores=db.instaladores||[]; db.servicos=db.servicos||[]; db.aparelhos=db.aparelhos||[]; db.marcas=db.marcas||[];
 let tab='painel';
 const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -426,6 +426,7 @@ const STATUS_AP=['comprado','reparando','pronto','instalado/vendido','sem conser
 const REPAROS_AP=['não liga','turbina substituída','placa reparada','capacitor trocado','gás / recarga','sensor trocado','limpeza','outro'];
 const MARCAS_AP=['Springer','Midea','LG','Samsung','Philco','Elgin','Consul','Electrolux','Daikin','Fujitsu','Gree','Komeco','Agratto','Britânia','Outra'];
 const BTUS_AP=['7.000','9.000','12.000','18.000','22.000','24.000','30.000','36.000','48.000','60.000'];
+const marcasAp=()=>[...MARCAS_AP.filter(m=>m!=='Outra'),...db.marcas.filter(m=>!MARCAS_AP.includes(m)),'Outra'];
 const nomeAp=a=>a.marca?`${a.marca==='Outra'&&a.marcaOutra?a.marcaOutra:a.marca} ${a.btu||''} ${a.tipo||''}`.trim():(a.modelo||'—');
 const GASTOS_AP=['suporte','parafusos','gás','turbina','placa','capacitor','sensor','controle remoto','tubulação','isolante','fita','outro'];
 const custoAp=a=>(+a.precoCompra||0)+(a.gastos||[]).filter(g=>g.usado).reduce((s,g)=>s+(+g.preco||0),0);
@@ -459,7 +460,7 @@ function formAparelho(id){
  const a=db.aparelhos.find(x=>x.id===id)||{dataCompra:hoje(),status:'comprado',gastos:[]};
  gastosTmp=JSON.parse(JSON.stringify(a.gastos||[]));
  abrir(`<h2>${id?'Editar aparelho':'Novo aparelho condenado'}</h2>
- <div class="frow"><div><label>Marca</label><select id="ap_marca" onchange="document.getElementById('ap_marcaOutraBox').style.display=this.value==='Outra'?'block':'none'">${MARCAS_AP.map(s=>`<option ${s===a.marca?'selected':''}>${s}</option>`).join('')}</select>
+ <div class="frow"><div><label>Marca</label><select id="ap_marca" onchange="document.getElementById('ap_marcaOutraBox').style.display=this.value==='Outra'?'block':'none'">${marcasAp().map(s=>`<option ${s===a.marca?'selected':''}>${s}</option>`).join('')}</select>
   <div id="ap_marcaOutraBox" style="display:${a.marca==='Outra'?'block':'none'};margin-top:6px"><input id="ap_marcaOutra" value="${esc(a.marcaOutra||'')}" placeholder="Nome da máquina"></div></div>
   <div><label>Tipo</label><select id="ap_tipo">${['convencional','inverter'].map(s=>`<option ${s===a.tipo?'selected':''}>${s}</option>`).join('')}</select></div>
   <div><label>BTUs</label><select id="ap_btu">${BTUS_AP.map(s=>`<option ${s===a.btu?'selected':''}>${s}</option>`).join('')}</select></div>
@@ -479,7 +480,14 @@ function formAparelho(id){
   <div><label>Preço (R$)</label><input type="number" step="0.01" id="g_preco"></div>
   <div><label>Usou?</label><select id="g_usado"><option value="1">Sim, usado</option><option value="0">Não usado</option></select></div>
   <div><button class="btn sec" onclick="addGasto()">Adicionar</button></div></div>
- <div class="frow"><div><label>Cliente final (instalado pra quem)</label><input id="ap_cliente" value="${esc(a.clienteFinal||'')}"></div>
+ <div class="frow"><div><label>Cliente final (instalado pra quem)</label>
+  <select id="ap_cliente" onchange="document.getElementById('ap_clienteNovoBox').style.display=this.value==='__novo'?'block':'none'">
+   <option value="">— ainda não tem —</option>
+   ${db.clientes.map(c=>`<option value="${esc(c.nome)}" ${c.nome===a.clienteFinal?'selected':''}>${esc(c.nome)}</option>`).join('')}
+   <option value="__novo">+ Cadastrar cliente novo</option></select>
+  <div id="ap_clienteNovoBox" style="display:none;margin-top:6px">
+   <input id="ap_clienteNovo" placeholder="Nome do cliente novo" style="margin-bottom:6px">
+   <input id="ap_clienteWhats" placeholder="WhatsApp (DDD + número) — opcional"></div></div>
   <div><label>Data instalação/venda</label><input type="date" id="ap_dataVenda" value="${a.dataVenda||''}"></div>
   <div><label>Preço venda/instalação (R$)</label><input type="number" step="0.01" id="ap_venda" value="${a.precoVenda||''}" oninput="resumoAp()"></div>
   <div><label>Pago?</label><select id="ap_pago"><option value="0" ${!a.pago?'selected':''}>Não</option><option value="1" ${a.pago?'selected':''}>Sim</option></select></div></div>
@@ -515,9 +523,17 @@ function addGasto(){
  desenhaGastos();
 }
 function salvarAparelho(id){
+ let clienteFinal=val('ap_cliente');
+ if(clienteFinal==='__novo'){
+   clienteFinal=val('ap_clienteNovo');
+   if(clienteFinal && !db.clientes.some(c=>c.nome===clienteFinal))
+     db.clientes.push({id:uid(),nome:clienteFinal,tipo:'cliente final',whats:val('ap_clienteWhats'),obs:'cadastrado pelo ar condenado'});
+ }
+ if(val('ap_marca')==='Outra' && val('ap_marcaOutra') && !marcasAp().includes(val('ap_marcaOutra')))
+   db.marcas.push(val('ap_marcaOutra'));
  const d={marca:val('ap_marca'),marcaOutra:val('ap_marcaOutra'),tipo:val('ap_tipo'),btu:val('ap_btu'),status:val('ap_status'),origem:val('ap_origem'),dataCompra:val('ap_data'),
   precoCompra:+val('ap_compra')||0,defeito:val('ap_defeito'),reparo:val('ap_reparo'),detalheReparo:val('ap_detalhe'),
-  clienteFinal:val('ap_cliente'),dataVenda:val('ap_dataVenda'),precoVenda:+val('ap_venda')||0,
+  clienteFinal,dataVenda:val('ap_dataVenda'),precoVenda:+val('ap_venda')||0,
   pago:val('ap_pago')==='1',gastos:gastosTmp};
  
  if(d.status==='instalado/vendido'&&!d.dataVenda) d.dataVenda=hoje();
